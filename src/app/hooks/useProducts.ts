@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { fetchAllProducts } from '../data/shopify';
 import type { ShopifyProduct } from '../data/shopify';
 import type { Product } from '../data/products';
+import { setMemberPriceFromShopify } from '../data/pricing';
 
 // ─── MODULE-LEVEL CACHE ───────────────────────────────────────────────────────
 // Products are fetched once and cached for the lifetime of the app session
@@ -73,7 +74,12 @@ const listeners = new Set<(items: Product[]) => void>();
 function loadProducts(): Promise<Product[]> {
   if (!fetchPromise) {
     fetchPromise = fetchAllProducts()
-      .then(shopifyProducts => shopifyProducts.map(mapShopifyProduct).filter(p => p.price > 0))
+      .then(shopifyProducts => {
+        // Load each product's member price (Shopify metafield) before any
+        // price is rendered, so cards/search/cart show it straight away.
+        shopifyProducts.forEach(p => setMemberPriceFromShopify(p.handle, p.memberPrice?.value));
+        return shopifyProducts.map(mapShopifyProduct).filter(p => p.price > 0);
+      })
       .then(mapped => {
         cachedProducts = mapped;
         listeners.forEach(listener => listener(mapped));

@@ -40,6 +40,9 @@ export type ShopifyProduct = {
   vendor: string;
   productType: string;
   descriptionHtml: string;
+  // Optional FOST member price, set per product in Shopify Admin as the
+  // metafield custom.member_price (see pricing.ts). null when not set.
+  memberPrice?: { value: string } | null;
   images: { edges: { node: { url: string; altText: string | null } }[] };
   variants: {
     edges: {
@@ -97,6 +100,7 @@ export async function fetchAllProducts(): Promise<ShopifyProduct[]> {
           edges {
             node {
               id handle title vendor productType descriptionHtml
+              memberPrice: metafield(namespace: "custom", key: "member_price") { value }
               images(first: 100) { edges { node { url altText } } }
               variants(first: 20) {
                 edges {
@@ -136,6 +140,7 @@ export async function fetchProductByHandle(handle: string): Promise<ShopifyProdu
     query GetProduct($handle: String!) {
       product(handle: $handle) {
         id handle title vendor productType descriptionHtml
+        memberPrice: metafield(namespace: "custom", key: "member_price") { value }
         images(first: 100) { edges { node { url altText } } }
         variants(first: 20) {
           edges {

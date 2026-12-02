@@ -6,7 +6,7 @@ import type { ProductVariant } from '../data/productVariants';
 import { useCart } from './CartContext';
 import { useAuth } from './AuthContext';
 import { fetchProductByHandle } from '../data/shopify';
-import { getFostPrice, getMemberPrice, getMemberPriceOverride, SHOW_MEMBER_PRICE_TO_GUESTS } from '../data/pricing';
+import { getFostPrice, getMemberPrice, getMemberPriceOverride, setMemberPriceFromShopify, SHOW_MEMBER_PRICE_TO_GUESTS } from '../data/pricing';
 import luckyDrawImg from '../../imports/rubyoung-lucky-draw.jpg';
 import { useFlashSaleActive, getFlashPrice, FLASH_SALE_VARIANT_SCOPE } from '../data/flashSale';
 import { getCampaignDeal } from '../data/campaignDeals';
@@ -115,6 +115,9 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
     fetchProductByHandle(product.handle).then(sp => {
       if (cancelled) return;
       if (!sp) { setVariantsLoaded(true); return; }
+      // Refresh this product's member price from Shopify (metafield
+      // custom.member_price) before the state updates below re-render.
+      setMemberPriceFromShopify(sp.handle, sp.memberPrice?.value);
       setLiveGallery(sp.images.edges.map(({ node }) => node.url));
       const imageMap: Record<string, string> = {};
       const idMap: Record<string, string> = {};
