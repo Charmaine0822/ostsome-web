@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, ShoppingCart, Star, Shield, Truck, RefreshCw, Check, X } from 'lucide-react';
 import type { Product } from '../data/products';
 import { getVariants } from '../data/productVariants';
+import type { ProductVariant } from '../data/productVariants';
 import { useCart } from './CartContext';
 import { useAuth } from './AuthContext';
 import { fetchProductByHandle } from '../data/shopify';
@@ -77,6 +78,12 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
   const [shopifyPrices, setShopifyPrices] = useState<Record<string, number>>({});
   const [shopifyCompareAtPrices, setShopifyCompareAtPrices] = useState<Record<string, number | null>>({});
   const [variantsLoaded, setVariantsLoaded] = useState(false);
+  // Variant list built from live Shopify data. Only used when the product
+  // has no entry in the static productVariants.ts snapshot — e.g. a
+  // product created in Shopify after that file was last generated (TDM Neo
+  // was one). Without this, a new product with real Color/Size variants
+  // shows no option picker at all, and no variant can be linked for checkout.
+  const [liveVariantList, setLiveVariantList] = useState<ProductVariant[]>([]);
   const [liveGallery, setLiveGallery] = useState<string[] | null>(null);
   const [liveVariantImages, setLiveVariantImages] = useState<Record<string, string>>({});
   const [stockWarning, setStockWarning] = useState<{ requested: number; available: number; intent: 'cart' | 'checkout' } | null>(null);
@@ -99,6 +106,8 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
     let cancelled = false;
     setLiveGallery(null);
     setLiveVariantImages({});
+    setLiveVariantList([]);
+    setVariantsLoaded(false);
     fetchProductByHandle(product.handle).then(sp => {
       if (cancelled) return;
       if (!sp) { setVariantsLoaded(true); return; }
@@ -117,7 +126,37 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
         qtyMap[key] = node.quantityAvailable ?? null;
         priceMap[key] = parseFloat(node.price.amount);
         compareAtMap[key] = node.compareAtPrice ? parseFloat(node.compareAtPrice.amount) : null;
+        // Also register every variant under its own GID. Live-built variants
+        // (see liveVariantList) fall back to the GID as their key when the
+        // variant has no SKU, so several SKU-less variants don't all collide
+        // on the single 'default' key.
+        idMap[node.id] = node.id;
+        if (node.image?.url) imageMap[node.id] = node.image.url;
+        availMap[node.id] = node.availableForSale;
+        qtyMap[node.id] = node.quantityAvailable ?? null;
+        priceMap[node.id] = parseFloat(node.price.amount);
+        compareAtMap[node.id] = node.compareAtPrice ? parseFloat(node.compareAtPrice.amount) : null;
       });
+      // Build a variant list from live data, for products missing from the
+      // static snapshot. A lone "Default Title" variant means no real
+      // options, so nothing to pick in that case.
+      const edges = sp.variants.edges;
+      const hasRealOptions = edges.length > 1 ||
+        edges.some(({ node }) => node.selectedOptions?.some(o => o.name !== 'Title'));
+      if (hasRealOptions) {
+        setLiveVariantList(edges.map(({ node }) => {
+          const [o1, o2] = node.selectedOptions ?? [];
+          return {
+            option1Name: o1?.name ?? null,
+            option1Value: o1?.value ?? node.title,
+            option2Name: o2?.name,
+            option2Value: o2?.value,
+            price: parseFloat(node.price.amount),
+            image: node.image?.url,
+            sku: node.sku && node.sku.trim() !== '' ? node.sku : node.id,
+          };
+        }));
+      }
       // Single-variant products (no colour/size choices) are often absent
       // from productVariants.ts entirely, so selectedVariant never gets
       // set and the app-side lookup always falls back to the literal key
@@ -146,7 +185,11 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
     return () => { cancelled = true; };
   }, [product.handle]);
 
-  const variants = getVariants(product.handle);
+  const staticVariants = useMemo(() => getVariants(product.handle), [product.handle]);
+  const variants = useMemo(
+    () => (staticVariants.length > 0 ? staticVariants : liveVariantList),
+    [staticVariants, liveVariantList]
+  );
 
   // Default to the first listed variant option so the price shown reflects
   // an actual variant right away, instead of falling back to the base
@@ -331,7 +374,20 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
   const needsOption1 = variants.length > 0 && option1Name && option1Name !== 'Title';
   const needsOption2 = option2Values.length > 0 && option2Name;
 
+  // The Shopify variant GID for the current selection, or null if it can't
+  // be linked (yet). Items without one cannot go through Shopify checkout.
+  function currentVariantId(): string | null {
+    const key = skuKey(selectedVariant?.sku);
+    return shopifyVariants[key] || shopifyVariants['default'] || null;
+  }
+
   function getMissingOptionsMessage(): string | null {
+    // Previously the customer could tap Add to Cart before the live Shopify
+    // fetch had finished; the item then went into the cart with no variant
+    // ID ("Variant not linked to Shopify") and could never be checked out.
+    if (!variantsLoaded) {
+      return 'Loading product details, please try again in a moment.';
+    }
     if (needsOption1 && !selectedOption1 && needsOption2 && !selectedOption2) {
       return `Please select a ${option1Name} and ${option2Name} before adding to cart.`;
     }
@@ -343,6 +399,9 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
     }
     if (!selectedVariantAvailable) {
       return 'Sorry, this option is currently out of stock.';
+    }
+    if (!currentVariantId()) {
+      return 'Sorry, this item is not available for online checkout right now.';
     }
     return null;
   }
@@ -373,10 +432,7 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
       selectedOption2,
       variantPrice: activePrice,
       variantImage: selectedVariant?.image ?? product.images[0],
-      shopifyVariantId: (() => {
-        const key = skuKey(selectedVariant?.sku);
-        return shopifyVariants[key] || shopifyVariants['default'] || null;
-      })(),
+      shopifyVariantId: currentVariantId(),
       qty,
     });
     setAddedToCart(true);
@@ -402,10 +458,7 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
       selectedOption2,
       variantPrice: activePrice,
       variantImage: selectedVariant?.image ?? product.images[0],
-      shopifyVariantId: (() => {
-        const key = skuKey(selectedVariant?.sku);
-        return shopifyVariants[key] || shopifyVariants['default'] || null;
-      })(),
+      shopifyVariantId: currentVariantId(),
       qty,
     });
     onCheckout?.();
@@ -426,10 +479,7 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
       selectedOption2,
       variantPrice: activePrice,
       variantImage: selectedVariant?.image ?? product.images[0],
-      shopifyVariantId: (() => {
-        const key = skuKey(selectedVariant?.sku);
-        return shopifyVariants[key] || shopifyVariants['default'] || null;
-      })(),
+      shopifyVariantId: currentVariantId(),
       qty: clampedQty,
     });
     if (intent === 'checkout') onCheckout?.();

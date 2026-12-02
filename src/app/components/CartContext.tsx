@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import type { Product } from '../data/products';
-import { createCart, addToCart, removeFromCart, updateCartLine, getCart } from '../data/shopify';
+import { createCart, addToCart, removeFromCart, updateCartLine, getCart, fetchProductByHandle } from '../data/shopify';
 import { useAuth } from './AuthContext';
 import { FOST_DISCOUNT_CODE, getFostPrice } from '../data/pricing';
 import { isFlashSaleActiveNow, getFlashPriceForItem } from '../data/flashSale';
@@ -154,16 +154,46 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const goToShopifyCheckout = useCallback(async () => {
     if (items.length === 0) return;
 
-    // Check if all items have Shopify variant IDs
-    const itemsWithVariants = items.filter(i => i.shopifyVariantId);
+    setCheckoutLoading(true);
 
-    if (itemsWithVariants.length === 0) {
-      // No Shopify variant IDs yet — variants are still loading, open cart and wait
+    // Self-heal items that went into the cart without a Shopify variant ID
+    // (e.g. added before the product page finished loading, or saved in
+    // localStorage by an older version of the site). Previously these were
+    // silently skipped — and if every item was unlinked, the Checkout
+    // button simply did nothing.
+    const resolved = await Promise.all(items.map(async item => {
+      if (item.shopifyVariantId) return item;
+      try {
+        const sp = await fetchProductByHandle(item.product.handle);
+        if (!sp) return item;
+        const edges = sp.variants.edges;
+        let match = edges.length === 1 ? edges[0].node : undefined;
+        if (!match && item.selectedOption1) {
+          match = edges.find(({ node }) => {
+            const vals = (node.selectedOptions ?? []).map(o => o.value);
+            return vals.includes(item.selectedOption1!) &&
+              (!item.selectedOption2 || vals.includes(item.selectedOption2));
+          })?.node;
+        }
+        return match ? { ...item, shopifyVariantId: match.id } : item;
+      } catch {
+        return item;
+      }
+    }));
+    if (resolved.some((r, i) => r.shopifyVariantId !== items[i].shopifyVariantId)) {
+      setItems(resolved);
+    }
+    const unresolved = resolved.filter(i => !i.shopifyVariantId);
+    if (unresolved.length > 0) {
+      alert(
+        `These items can't be checked out right now:\n\n${unresolved.map(i => `• ${i.product.title}`).join('\n')}\n\n` +
+        'Please remove them from your cart, or open the product page and add them again (choosing a colour/option if shown).'
+      );
       setCheckoutLoading(false);
       return;
     }
+    const itemsWithVariants = resolved;
 
-    setCheckoutLoading(true);
     try {
       // If the cart contains a flash-sale item during the active window, we
       // deliberately do NOT pass the FOST5 code. Both FOST5 and the Friday
