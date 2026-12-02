@@ -1,12 +1,12 @@
 import { X, ShoppingBag, Minus, Plus, Trash2, ArrowRight, Loader2 } from 'lucide-react';
 import { useCart } from './CartContext';
-import { getFostPrice } from '../data/pricing';
+import { getMemberPrice } from '../data/pricing';
 import { useFlashSaleActive, getFlashPriceForItem } from '../data/flashSale';
 
 export function CartDrawer() {
   const {
     items, removeItem, updateQty, subtotal, totalItems, isOpen, closeCart,
-    goToShopifyCheckout, checkoutLoading, isFostMember, fostSubtotal, fostSavings,
+    goToShopifyCheckout, checkoutLoading, isFostMember, memberPricing, fostSubtotal, fostSavings,
   } = useCart();
   const flashSaleActive = useFlashSaleActive();
 
@@ -147,10 +147,10 @@ export function CartDrawer() {
                               </div>
                             );
                           }
-                          return isFostMember ? (
+                          return memberPricing ? (
                             <div className="flex flex-col items-end">
                               <span className="text-sm font-bold text-[#F16C10]">
-                                SGD {(getFostPrice(item.variantPrice) * item.qty).toFixed(2)}
+                                SGD {(getMemberPrice(item.product.handle, item.variantPrice) * item.qty).toFixed(2)}
                               </span>
                               <span className="text-[10px] text-neutral-400 line-through">
                                 SGD {(item.variantPrice * item.qty).toFixed(2)}
@@ -179,17 +179,17 @@ export function CartDrawer() {
           <div className="px-6 py-5 border-t border-neutral-100 bg-white">
             <div className="flex items-center justify-between mb-1">
               <span className="text-sm text-neutral-500">Subtotal</span>
-              <span className={`text-base font-bold ${isFostMember ? 'text-neutral-400 line-through' : 'text-black'}`}>
+              <span className={`text-base font-bold ${memberPricing ? 'text-neutral-400 line-through' : 'text-black'}`}>
                 SGD {subtotal.toFixed(2)}
               </span>
             </div>
-            {isFostMember && (
+            {memberPricing && (
               <div className="flex items-center justify-between mb-1">
-                <span className="text-sm text-[#F16C10] font-semibold">FOST member savings (5%)</span>
+                <span className="text-sm text-[#F16C10] font-semibold">FOST member savings</span>
                 <span className="text-sm font-bold text-[#F16C10]">– SGD {fostSavings.toFixed(2)}</span>
               </div>
             )}
-            {isFostMember && (
+            {memberPricing && (
               <div className="flex items-center justify-between mb-1">
                 <span className="text-sm text-black font-semibold">FOST total</span>
                 <span className="text-base font-bold text-black">SGD {fostSubtotal.toFixed(2)}</span>
@@ -205,10 +205,17 @@ export function CartDrawer() {
             >
               {checkoutLoading ? (
                 <><Loader2 size={18} className="animate-spin" /> Taking you to checkout…</>
-              ) : (
+              ) : isFostMember ? (
                 <>Checkout <ArrowRight size={18} /></>
+              ) : (
+                <>Sign up free to checkout <ArrowRight size={18} /></>
               )}
             </button>
+            {!isFostMember && (
+              <p className="text-[11px] text-neutral-400 text-center mt-2">
+                Join FOST (free) to check out at the member price.
+              </p>
+            )}
             <button
               onClick={closeCart}
               className="w-full mt-3 text-sm text-neutral-400 hover:text-black transition font-medium"

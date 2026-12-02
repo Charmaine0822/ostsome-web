@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import type { Product } from '../data/products';
-import { getFostPrice } from '../data/pricing';
+import { getMemberPrice } from '../data/pricing';
 
 export type Tab = 'orders' | 'profile' | 'saved' | 'perks';
 
@@ -570,7 +570,7 @@ function SavedItems({ onSelectProduct }: { onSelectProduct: (p: Product) => void
             <p className="text-[9px] font-bold text-[#F16C10] uppercase tracking-widest mb-0.5">{product.vendor}</p>
             <p className="text-xs font-semibold text-black line-clamp-2 flex-1 leading-snug mb-2">{product.title}</p>
             <div className="flex items-center gap-1.5">
-              <p className="text-sm font-bold text-[#F16C10]">SGD {getFostPrice(product.price).toFixed(2)}</p>
+              <p className="text-sm font-bold text-[#F16C10]">SGD {getMemberPrice(product.handle, product.price).toFixed(2)}</p>
               <p className="text-[10px] text-neutral-400 line-through">SGD {product.price.toFixed(2)}</p>
             </div>
           </div>

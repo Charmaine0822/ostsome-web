@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
 export type AuthUser = {
   firstName: string;
@@ -12,7 +12,13 @@ type AuthContextType = {
   login: (user: AuthUser) => void;
   logout: () => void;
   shopifyToken: string | null;
+  // Opens the login / sign-up modal from anywhere (e.g. the cart's checkout
+  // button for guests) without prop-drilling. App.tsx listens for it.
+  requestAuth: (view?: AuthView) => void;
 };
+
+type AuthView = 'login' | 'signup';
+export const AUTH_REQUEST_EVENT = 'ostsome:request-auth';
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -47,8 +53,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(USER_KEY);
   }
 
+  const requestAuth = useCallback((view: AuthView = 'signup') => {
+    window.dispatchEvent(new CustomEvent<AuthView>(AUTH_REQUEST_EVENT, { detail: view }));
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, login, logout, shopifyToken }}>
+    <AuthContext.Provider value={{ user, login, logout, shopifyToken, requestAuth }}>
       {children}
     </AuthContext.Provider>
   );

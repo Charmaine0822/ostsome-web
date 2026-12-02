@@ -2,7 +2,7 @@ import { TrendingUp, Star, Sparkles, Zap } from 'lucide-react';
 import { useProducts } from '../hooks/useProducts';
 import type { Product } from '../data/products';
 import { useAuth } from './AuthContext';
-import { getFostPrice } from '../data/pricing';
+import { getMemberPrice, SHOW_MEMBER_PRICE_TO_GUESTS } from '../data/pricing';
 import { useFlashSaleActive, getFlashPrice } from '../data/flashSale';
 
 const featured = [
@@ -115,9 +115,9 @@ export function WhatsNewThisWeek({ onShopAll, onSelectProduct }: { onShopAll?: (
                           </div>
                         );
                       }
-                      return isFostMember ? (
+                      return (isFostMember || SHOW_MEMBER_PRICE_TO_GUESTS) ? (
                         <div className="flex items-center gap-1.5">
-                          <span className="text-base md:text-xl font-bold text-[#F16C10]">SGD {getFostPrice(product.price).toFixed(2)}</span>
+                          <span className="text-base md:text-xl font-bold text-[#F16C10]">SGD {getMemberPrice(product.handle, product.price).toFixed(2)}</span>
                           <span className="text-[9px] md:text-[10px] text-neutral-400 line-through">SGD {product.price.toFixed(2)}</span>
                         </div>
                       ) : (
@@ -173,9 +173,9 @@ export function WhatsNewThisWeek({ onShopAll, onSelectProduct }: { onShopAll?: (
                             </div>
                           );
                         }
-                        return isFostMember ? (
+                        return (isFostMember || SHOW_MEMBER_PRICE_TO_GUESTS) ? (
                           <div className="flex items-center gap-1.5">
-                            <span className="text-base md:text-xl font-bold text-[#F16C10]">SGD {getFostPrice(product.price).toFixed(2)}</span>
+                            <span className="text-base md:text-xl font-bold text-[#F16C10]">SGD {getMemberPrice(product.handle, product.price).toFixed(2)}</span>
                             <span className="text-[9px] md:text-[10px] text-neutral-400 line-through">SGD {product.price.toFixed(2)}</span>
                           </div>
                         ) : (

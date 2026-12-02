@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect } from 'rea
 import type { Product } from '../data/products';
 import { createCart, addToCart, removeFromCart, updateCartLine, getCart, fetchProductByHandle } from '../data/shopify';
 import { useAuth } from './AuthContext';
-import { FOST_DISCOUNT_CODE, getFostPrice } from '../data/pricing';
+import { FOST_DISCOUNT_CODE, getMemberPrice, SHOW_MEMBER_PRICE_TO_GUESTS } from '../data/pricing';
 import { isFlashSaleActiveNow, getFlashPriceForItem } from '../data/flashSale';
 
 export type CartItem = {
@@ -24,6 +24,7 @@ type CartContextType = {
   totalItems: number;
   subtotal: number;
   isFostMember: boolean;
+  memberPricing: boolean; // show member prices (true for guests too)
   fostSubtotal: number;
   fostSavings: number;
   isOpen: boolean;
@@ -48,8 +49,10 @@ function loadPersistedCart(): CartItem[] {
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const { user, shopifyToken } = useAuth();
+  const { user, shopifyToken, requestAuth } = useAuth();
   const isFostMember = Boolean(user);
+  // Member prices are displayed to guests too; checkout requires sign-up.
+  const memberPricing = isFostMember || SHOW_MEMBER_PRICE_TO_GUESTS;
 
   const [items, setItems] = useState<CartItem[]>(() => loadPersistedCart());
   const [isOpen, setIsOpen] = useState(false);
@@ -154,6 +157,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const goToShopifyCheckout = useCallback(async () => {
     if (items.length === 0) return;
 
+    // Checkout is members-only (same as the MY site): guests must sign up
+    // (or log in) first, so the FOST member price they were shown actually
+    // applies at checkout.
+    if (!user) {
+      requestAuth('signup');
+      return;
+    }
+
     setCheckoutLoading(true);
 
     // Self-heal items that went into the cart without a Shopify variant ID
@@ -247,7 +258,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       alert('Something went wrong. Please try again.');
       setCheckoutLoading(false);
     }
-  }, [items, isFostMember, shopifyToken]);
+  }, [items, user, requestAuth, isFostMember, shopifyToken]);
 
   const totalItems = items.reduce((sum, i) => sum + i.qty, 0);
   const subtotal = items.reduce((sum, i) => sum + i.variantPrice * i.qty, 0);
@@ -255,9 +266,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const effectivePrice = (i: CartItem) => {
     const flashPrice = getFlashPriceForItem(i.product.handle, i.selectedOption1);
     if (isFostMember && flashActiveNow && flashPrice !== undefined) return flashPrice;
-    return isFostMember ? getFostPrice(i.variantPrice) : i.variantPrice;
+    return memberPricing ? getMemberPrice(i.product.handle, i.variantPrice) : i.variantPrice;
   };
-  const fostSubtotal = isFostMember
+  const fostSubtotal = memberPricing
     ? items.reduce((sum, i) => sum + effectivePrice(i) * i.qty, 0)
     : subtotal;
   const fostSavings = subtotal - fostSubtotal;
@@ -265,7 +276,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return (
     <CartContext.Provider value={{
       items, addItem, removeItem, updateQty, clearCart,
-      totalItems, subtotal, isFostMember, fostSubtotal, fostSavings,
+      totalItems, subtotal, isFostMember, memberPricing, fostSubtotal, fostSavings,
       isOpen, openCart: () => setIsOpen(true), closeCart: () => setIsOpen(false),
       goToShopifyCheckout, checkoutLoading,
     }}>

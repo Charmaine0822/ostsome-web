@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ShoppingCart, Eye } from 'lucide-react';
 import type { Product } from '../data/products';
 import { useAuth } from './AuthContext';
-import { getFostPrice } from '../data/pricing';
+import { getMemberPrice, SHOW_MEMBER_PRICE_TO_GUESTS } from '../data/pricing';
 import { useFlashSaleActive, getFlashPrice, FLASH_SALE_VARIANT_SCOPE } from '../data/flashSale';
 
 type ProductCardProps = {
@@ -14,6 +14,8 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
   const [imgIdx, setImgIdx] = useState(0);
   const { user } = useAuth();
   const isFostMember = Boolean(user);
+  // Member prices are shown to guests too; checkout requires sign-up.
+  const memberPricing = isFostMember || SHOW_MEMBER_PRICE_TO_GUESTS;
   const flashSaleActive = useFlashSaleActive();
   const flashSalePrice = getFlashPrice(product.handle);
   // Deals scoped to one specific variant (e.g. Hohem's Kit) aren't shown
@@ -29,7 +31,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
     : 0;
   // Stacks on top of any existing sale price — getFostPrice is applied to
   // product.price, which is already the discounted price if one exists.
-  const fostPrice = getFostPrice(product.price);
+  const fostPrice = getMemberPrice(product.handle, product.price);
   const isSoldOut = !product.availableForSale;
 
   return (
@@ -105,7 +107,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
                   SGD {product.price.toFixed(2)}
                 </span>
               </>
-            ) : isFostMember ? (
+            ) : memberPricing ? (
               <>
                 <div className="flex items-center gap-1.5">
                   <span className="text-base font-bold text-[#F16C10]">

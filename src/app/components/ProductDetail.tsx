@@ -6,7 +6,7 @@ import type { ProductVariant } from '../data/productVariants';
 import { useCart } from './CartContext';
 import { useAuth } from './AuthContext';
 import { fetchProductByHandle } from '../data/shopify';
-import { getFostPrice } from '../data/pricing';
+import { getFostPrice, getMemberPrice, getMemberPriceOverride, SHOW_MEMBER_PRICE_TO_GUESTS } from '../data/pricing';
 import luckyDrawImg from '../../imports/rubyoung-lucky-draw.jpg';
 import { useFlashSaleActive, getFlashPrice, FLASH_SALE_VARIANT_SCOPE } from '../data/flashSale';
 import { getCampaignDeal } from '../data/campaignDeals';
@@ -38,6 +38,10 @@ const RUBYOUNG_SPIN_HANDLES = ['rubyoung-spin'];
 export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProps) {
   const { user } = useAuth();
   const isFostMember = Boolean(user);
+  // Member prices are shown to guests too (sign-up hook, same as MY site);
+  // checkout requires sign-up, so the member price is what they'll pay.
+  const memberPricing = isFostMember || SHOW_MEMBER_PRICE_TO_GUESTS;
+  const memberPriceOverride = getMemberPriceOverride(product.handle);
   const flashSaleActive = useFlashSaleActive();
   const flashSalePrice = getFlashPrice(product.handle);
   const [activeImg, setActiveImg] = useState(0);
@@ -730,24 +734,24 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
                 </div>
                 <div className="flex items-baseline gap-3">
                   <span className="text-3xl font-bold text-[#F16C10]">
-                    SGD {(isFostMember ? getFostPrice(campaignDeal!.promo) : campaignDeal!.promo).toFixed(2)}
+                    SGD {(memberPricing ? getFostPrice(campaignDeal!.promo) : campaignDeal!.promo).toFixed(2)}
                   </span>
                   <span className="text-lg text-neutral-400 line-through">
-                    SGD {(isFostMember ? campaignDeal!.promo : campaignDeal!.srp).toFixed(2)}
+                    SGD {(memberPricing ? campaignDeal!.promo : campaignDeal!.srp).toFixed(2)}
                   </span>
                 </div>
-                {isFostMember && (
+                {memberPricing && (
                   <p className="text-xs text-neutral-400 mt-1">Original price SGD {campaignDeal!.srp.toFixed(2)} — now with an extra 5% FOST member discount</p>
                 )}
               </div>
-            ) : isFostMember ? (
+            ) : memberPricing ? (
               <div className="mb-1">
                 <div className="flex items-baseline gap-3">
-                  <span className="text-3xl font-bold text-[#F16C10]">SGD {getFostPrice(activePrice).toFixed(2)}</span>
+                  <span className="text-3xl font-bold text-[#F16C10]">SGD {getMemberPrice(product.handle, activePrice).toFixed(2)}</span>
                   <span className="text-lg text-neutral-400 line-through">SGD {activePrice.toFixed(2)}</span>
                   <span className="text-[10px] font-bold text-white bg-[#F16C10] px-2 py-0.5 rounded-full uppercase tracking-wide">FOST Price</span>
                 </div>
-                {hasDiscount && (
+                {hasDiscount && memberPriceOverride === undefined && (
                   <p className="text-xs text-neutral-400 mt-1">Original price SGD {effectiveComparePrice!.toFixed(2)} — now with an extra 5% FOST member discount</p>
                 )}
               </div>
@@ -761,13 +765,13 @@ export function ProductDetail({ product, onBack, onCheckout }: ProductDetailProp
             )}
             {!isFostMember && (
               <p className="text-xs text-[#F16C10] font-semibold mb-5">
-                FOST members save an extra 5% — join free to unlock this price.
+                FOST member price — sign up free to check out at this price.
               </p>
             )}
             {isFostMember && <div className="mb-5" />}
 
             <p className="text-xs text-neutral-500 mb-6 bg-neutral-50 border border-neutral-100 rounded-lg px-3 py-2">
-              Or 3 payments of <strong className="text-black">SGD {((showFlashPrice ? flashSalePrice! : showCampaignPrice ? (isFostMember ? getFostPrice(campaignDeal!.promo) : campaignDeal!.promo) : isFostMember ? getFostPrice(activePrice) : activePrice) / 3).toFixed(2)}</strong> with Atome. Taxes included.
+              Or 3 payments of <strong className="text-black">SGD {((showFlashPrice ? flashSalePrice! : showCampaignPrice ? (memberPricing ? getFostPrice(campaignDeal!.promo) : campaignDeal!.promo) : memberPricing ? getMemberPrice(product.handle, activePrice) : activePrice) / 3).toFixed(2)}</strong> with Atome. Taxes included.
             </p>
 
             {/* Option 1 */}
